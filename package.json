@@ -1,0 +1,14 @@
+{
+    "name": "urackit-monorepo",
+    "version": "1.0.0",
+    "description": "Unified startup for URACKIT",
+    "scripts": {
+        "dev": "concurrently \"npm start --prefix server\" \"npm run dev --prefix client\"",
+        "build": "npm install && npm install --prefix server && npm install --prefix client && npm run build --prefix client",
+        "start": "npm start --prefix server",
+        "install:all": "npm install && npm install --prefix server && npm install --prefix client && npm install --prefix desktop-agent"
+    },
+    "devDependencies": {
+        "concurrently": "^8.2.2"
+    }
+}
