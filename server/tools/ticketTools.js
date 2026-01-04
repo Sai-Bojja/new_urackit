@@ -137,7 +137,7 @@ async function escalateToHuman(args) {
     const { error } = await supabase
         .from('support_tickets')
         .update({ requires_human_agent: true })
-        .eq('id', args.ticketId);
+        .eq('ticket_id', args.ticketId);
 
     if (error) throw new Error(error.message);
     return `Ticket #${args.ticketId} has been flagged for human escalation. Reason: ${args.reason}`;

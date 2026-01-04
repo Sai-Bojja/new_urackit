@@ -12,8 +12,11 @@ const TERMINAL_TOOLS_DEF = [
                 properties: {
                     command: {
                         type: "string",
-                        enum: ["ping 8.8.8.8", "ipconfig", "whoami", "systeminfo", "hostname", "Get-ComputerInfo"],
-                        description: "The command to run."
+                        enum: [
+                            "ping 8.8.8.8", "ipconfig", "whoami", "systeminfo", "hostname", "Get-ComputerInfo",
+                            "nslookup google.com", "tracert google.com", "curl http://google.com", "netstat", "tasklist"
+                        ],
+                        description: "The command to run. NOTE: You can run variations of these commands (e.g., different IPs) but the base command must be allowed."
                     }
                 },
                 required: ["command"]
@@ -37,7 +40,8 @@ async function runRemoteDiagnostic(args, context) {
     // Send Request to Desktop Agent
     io.to(`agent_${userId}`).emit('agent:execute_command', {
         command: args.command,
-        runId: runId
+        runId: runId,
+        userId: userId
     });
 
     // Wait for Result (30s)
@@ -51,7 +55,7 @@ async function runRemoteDiagnostic(args, context) {
             if (data.error) {
                 resolve(`Command Failed: ${data.error}`);
             } else {
-                resolve(`Command Output:\n${data.output}`);
+                resolve(`Command Output:\n\`\`\`\n${data.output}\n\`\`\``);
             }
         };
 

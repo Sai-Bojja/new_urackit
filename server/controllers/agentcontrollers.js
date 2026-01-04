@@ -76,6 +76,8 @@ exports.postMessage = async (req, res) => {
         );
 
         // D. Save Tool Events
+        // D. Save Tool Events (DISABLED: Tool outputs are included in AI response, avoiding double render)
+        /*
         if (toolEvents && toolEvents.length > 0) {
             const eventsToInsert = toolEvents.map(evt => ({
                 ticket_id: ticketId,
@@ -85,6 +87,7 @@ exports.postMessage = async (req, res) => {
             }));
             await supabase.from('ticket_messages').insert(eventsToInsert);
         }
+        */
 
         // E. Save AI Text Response
         if (responseText) {

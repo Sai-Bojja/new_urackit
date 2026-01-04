@@ -1,117 +1,72 @@
-const supabase = require('./config/supabaseclient'); // Import Supabase Client
+require('dotenv').config();
+const express = require('express');
+const http = require('http');
+const path = require('path');
+const cors = require('cors');
+const supabase = require('./config/supabaseclient');
+const { initSocket } = require('./services/socketService'); // Fixed Path
+const { securityHeaders, globalLimiter, authLimiter, uploadLimiter } = require('./middleware/securityMiddleware');
 
-// ... imports
-
-// Initialize App
-const app = express();
-// ... middleware
-
-// ... routes
-
-// Corrected Health Check Endpoint
-app.get('/api/health', async (req, res) => {
-    try {
-        // Check DB connection
-        const { error } = await supabase.from('devices').select('device_id').limit(1);
-        if (error) throw error;
-
-        res.json({
-            status: 'online',
-            database: 'connected',
-            timestamp: new Date()
-        });
-    } catch (err) {
-        console.error("Health Check Failed:", err);
-        res.status(503).json({
-            status: 'degraded',
-            database: 'disconnected',
-            error: err.message
-        });
-    }
-});
-
-// Global Error Handler
-app.use((err, req, res, next) => {
-    console.error('Unhandled Error:', err.stack);
-    res.status(500).json({
-        error: 'Internal Server Error',
-        message: err.message
-    });
-});
-
+// Route Imports
+const authroutes = require('./routes/authroutes');
 const deviceroutes = require('./routes/deviceroutes');
 const ticketroutes = require('./routes/ticketroutes');
+const uploadroutes = require('./routes/uploadRoutes');
+const twilioService = require('./services/twilioService');
 
 // Initialize App
 const app = express();
 const server = http.createServer(app);
 
-const { securityHeaders, globalLimiter, authLimiter, uploadLimiter } = require('./middleware/securityMiddleware');
-
 // Middleware
-app.use(securityHeaders); // Secure Headers (Helmet)
-app.use(cors()); // Allow frontend to connect (TODO: Restrict origin in PROD)
-app.use(express.json({ limit: '10mb' })); // Parse JSON, limit body size
+app.use(securityHeaders);
+app.use(cors()); // TODO: Restrict in Prod
+app.use(express.json({ limit: '10mb' }));
 
-// Apply Rate Limits
-app.use('/api/', globalLimiter); // General API limit
-app.use('/api/auth', authLimiter); // Strict Auth limit
-app.use('/api/upload', uploadLimiter); // Upload limit
+// Rate Limits
+app.use('/api/', globalLimiter);
+app.use('/api/auth', authLimiter);
+app.use('/api/upload', uploadLimiter);
 
-// Routes
-// any request to /api/auth/.. goes to authroutes
+// API Routes
 app.use('/api/auth', authroutes);
-
-// any request to /api/devices/.. goes to deviceroutes
 app.use('/api/devices', deviceroutes);
-
-// any request to /api/tickets/.. goes to ticketroutes
-// any request to /api/tickets/.. goes to ticketroutes
-// Ticket Routes
 app.use('/api/tickets', ticketroutes);
-const uploadroutes = require('./routes/uploadRoutes');
 app.use('/api/upload', uploadroutes);
 
-// --- Voice Agent Routes ---
-const twilioService = require('./services/twilioService');
 // Twilio Webhook (Must be POST)
-// Use express.urlencoded for Twilio Form Data if needed, but 'speech' usually comes in body.
-// Twilio sends `application/x-www-form-urlencoded` by default.
-// Express usually parses this with `express.urlencoded()`.
-// Let's add that globally or specifically.
 app.post('/api/voice/incoming', express.urlencoded({ extended: true }), twilioService.handleIncomingCall);
 
-
-// Basic Health Check Route
-app.get('/', (req, res) => {
-    res.send('IT Support Portal API is running...');
-});
-
-// Initialize Socket.IO via Service
+// Initialize Socket.IO
 const io = initSocket(server);
-app.set('io', io); // Make available to controllers
+app.set('io', io);
 
 // Health Check Endpoint
 app.get('/api/health', async (req, res) => {
     try {
-        // Check DB connection
         const { error } = await supabase.from('devices').select('device_id').limit(1);
         if (error) throw error;
-
-        res.json({
-            status: 'online',
-            database: 'connected',
-            timestamp: new Date()
-        });
+        res.json({ status: 'online', database: 'connected', timestamp: new Date() });
     } catch (err) {
         console.error("Health Check Failed:", err);
-        res.status(503).json({
-            status: 'degraded',
-            database: 'disconnected',
-            error: err.message
-        });
+        res.status(503).json({ status: 'degraded', database: 'disconnected', error: err.message });
     }
 });
+
+// Production Static Files Serving (The Fix)
+if (process.env.NODE_ENV === 'production') {
+    app.use(express.static(path.join(__dirname, '../client/dist')));
+    app.get('*', (req, res) => {
+        if (!req.path.startsWith('/api')) {
+            res.sendFile(path.join(__dirname, '../client/dist', 'index.html'));
+        }
+    });
+} else {
+    // Basic root route for Dev
+    app.get('/', (req, res) => {
+        res.send('URACKIT Server API Running (Dev Mode). Frontend is at port 5173');
+    });
+}
 
 // Global Error Handler
 app.use((err, req, res, next) => {

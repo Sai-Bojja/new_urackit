@@ -38,37 +38,69 @@ const initSocket = (httpServer) => {
 
         // 2. Desktop Agent registers (Explicit check)
         socket.on('register_agent', () => {
-            // We use the ID from the token, ignoring any payload
             const userId = socket.userId;
             agentSockets.set(userId, socket.id);
             socket.join(`agent_${userId}`);
             console.log(`Desktop Agent Registered for User: ${userId}`);
         });
 
-        // 3. Handle Command Result from Desktop Agent
+        // ==========================================
+        //  WEB -> DESKTOP (Commands & Permissions)
+        // ==========================================
+
+        socket.on('terminal:input', (command) => {
+            const userId = socket.userId;
+            // Relay to Agent Room
+            io.to(`agent_${userId}`).emit('agent:execute_command', {
+                command,
+                runId: Date.now().toString(),
+                userId
+            });
+        });
+
+        socket.on('permission:grant', ({ runId, userId }) => {
+            io.to(`agent_${userId}`).emit('agent:permission_grant', { runId, approved: true });
+        });
+
+        socket.on('permission:deny', ({ runId, userId }) => {
+            io.to(`agent_${userId}`).emit('agent:permission_grant', { runId, approved: false });
+        });
+
+        // ==========================================
+        //  DESKTOP -> WEB (Output & Requests)
+        // ==========================================
+
         socket.on('command:result', (data) => {
             const { userId, runId, output, error } = data;
-            console.log(`Command Result for ${userId} (RunID: ${runId})`);
+            // io.to(userId).emit('agent:command_result', { runId, output, error });
+            // Also emit as terminal data so it shows in the log
+            if (output) io.to(userId).emit('terminal:data', output);
+            if (error) io.to(userId).emit('terminal:data', `\nError: ${error}`);
 
-            // Notify the specific Web Portal user (or the AI waiting)
-            // Emitting to the general user room
-            io.to(userId).emit('agent:command_result', { runId, output, error });
+            // UNBLOCK AGENT: Emit internal event so terminalTools.js can resolve its promise
+            if (runId) {
+                process.emit(`cmd_result_${runId}`, { output, error });
+            }
+        });
 
-            // Also emit an internal event that our Promise logic can listen to? 
-            // Better: The Controller uses the 'io' instance directly to emit, 
-            // but for receiving, it might need an EventEmitter or similar if it's strictly request-response.
-            // For now, we'll rely on the Controller listening to this socket event if we implement it that way, 
-            // or we use a global event emitter. 
-            // SIMPLIFICATION: The Controller will listen to a specific event on this 'io' instance via a helper if needed,
-            // or we just trust the 'io.to(userId)' is enough for the frontend.
-            // But the PROMPT constraints say "Remote Terminal Execution... using strictly Secure 'Human-in-the-Loop'... The AI Agent... should be able to execute...".
-            // The AI Controller needs the result to return to the LLM.
+        // NEW: Stream live data
+        socket.on('agent:terminal_data', ({ userId, data }) => {
+            io.to(userId).emit('terminal:data', data);
+        });
 
-            // We'll emit a specific server-side event that the controller can subscribe to if we use a shared Emitter,
-            // OR we rely on the client (Web UI) to feed it back. 
-            // The prompt implies the Backend waits.
-            // So we'll emit to the process.
-            process.emit(`cmd_result_${runId}`, { output, error });
+        // NEW: Permission Ask
+        socket.on('agent:permission_ask', ({ userId, command, runId }) => {
+            console.log(`[DEBUG] Received agent:permission_ask`, { userId, command, runId });
+
+            // Check if user is in the room
+            const roomSize = io.sockets.adapter.rooms.get(userId)?.size || 0;
+            console.log(`[DEBUG] Emitting to room ${userId} (Size: ${roomSize})`);
+
+            if (roomSize === 0) {
+                console.warn(`[WARN] User ${userId} is NOT connected to their room! Permission request will fail.`);
+            }
+
+            io.to(userId).emit('permission:ask', { command, runId, userId });
         });
 
         socket.on('disconnect', () => {

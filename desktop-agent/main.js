@@ -9,11 +9,11 @@ const axios = require('axios');
 require('dotenv').config();
 
 // CONFIGURATION
+const store = new Store();
 // Load Dynamic Server URL (Default to Localhost for Dev)
 let SERVER_URL = store.get('serverUrl', 'http://localhost:5000');
 console.log(`[Main] Active Server URL: ${SERVER_URL}`);
 
-const store = new Store();
 let currentDir = os.homedir(); // Persistent CWD
 
 // SECURITY: STRICT ALLOWLIST FOR REMOTE, BUT LOCAL IS MORE PERMISSIVE?
@@ -22,7 +22,8 @@ let currentDir = os.homedir(); // Persistent CWD
 // However, a real "terminal" implies open access. 
 // Use Caution: We will allow any command for LOCAL input, but keep strict list for REMOTE AI.
 const REMOTE_ALLOWED_COMMANDS = [
-    'ping', 'ipconfig', 'whoami', 'systeminfo', 'hostname', 'Get-ComputerInfo', 'dir', 'ls', 'cd'
+    'ping', 'ipconfig', 'whoami', 'systeminfo', 'hostname', 'Get-ComputerInfo', 'dir', 'ls', 'cd',
+    'nslookup', 'tracert', 'curl', 'netstat', 'pathping', 'getmac', 'echo', 'tasklist'
 ];
 
 let socket;
@@ -144,21 +145,47 @@ function connectSocket(userId, token) {
         sendTerminalLog("Connected to Dispatch Server.", 'log-success');
     });
 
-    socket.on('disconnect', () => {
+    socket.on('connect_error', (err) => {
+        console.error(`[Socket Error] ${err.message}`);
+        sendTerminalLog(`Connection Error: ${err.message}`, 'log-error');
+    });
+
+    socket.on('disconnect', (reason) => {
+        console.log(`[Socket] Disconnected: ${reason}`);
         sendTerminalStatus({ text: "OFFLINE", connected: false });
-        sendTerminalLog("Disconnected from connection.", 'log-warn');
+        sendTerminalLog(`Disconnected: ${reason}`, 'log-warn');
+    });
+
+    socket.on('agent:permission_grant', (data) => {
+        const { runId, approved } = data;
+        const req = pendingRequests.get(runId);
+
+        if (approved) {
+            if (req) {
+                sendTerminalLog(`Permission Granted for: ${req.command}`, 'log-success');
+                executeRemoteCommand(req.command, runId, req.userId);
+                pendingRequests.delete(runId);
+            }
+        } else {
+            sendTerminalLog(`Permission Denied for request ${runId}`, 'log-error');
+            // Emit result so AI knows it was denied
+            emitResult(runId, null, "Permission Denied by User", req ? req.userId : null);
+            pendingRequests.delete(runId);
+        }
     });
 
     socket.on('agent:execute_command', (data) => {
-        const { command, runId } = data;
+        const { command, runId, userId } = data;
+        // Important: Pass userId to handleRemoteRequest so it can be stored in pendingRequests
         handleRemoteRequest(command, runId, userId);
     });
 }
 
+const pendingRequests = new Map();
+
 function handleRemoteRequest(commandString, runId, userId) {
     if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
+        // mainWindow.focus(); // User requested to keep it background/quiet
     }
 
     sendTerminalLog(`Incoming Request: ${commandString}`, 'log-cmd');
@@ -172,38 +199,22 @@ function handleRemoteRequest(commandString, runId, userId) {
         return;
     }
 
-    // 2. DIALOG
-    const response = dialog.showMessageBoxSync(mainWindow, {
-        type: 'question',
-        buttons: ['No', 'Yes'],
-        defaultId: 0,
-        title: 'IT Support Approval',
-        message: `Run remote command: ${commandString}?`,
-        detail: 'Requested by AI Agent.'
-    });
+    // 2. REMOTE PERMISSION ASK
+    // Instead of local dialog, ask the Web User
+    pendingRequests.set(runId, { command: commandString, userId });
 
-    if (response === 1) {
-        executeRemoteCommand(commandString, runId, userId);
+    // Check if socket is actually connected
+    if (socket && socket.connected) {
+        socket.emit('agent:permission_ask', { command: commandString, runId, userId });
+        sendTerminalLog(`Waiting for approval... (RunID: ${runId})`, 'log-warn');
     } else {
-        sendTerminalLog("User denied request.", 'log-warn');
-        emitResult(runId, null, "User denied execution.", userId);
+        sendTerminalLog("Socket not connected! Cannot ask for permission.", 'log-error');
+        emitResult(runId, null, "Desktop Agent Offline - Cannot verify permission", userId);
+        pendingRequests.delete(runId);
     }
 }
 
-// IPC: Get System Specs
-ipcMain.handle('get-system-specs', () => {
-    return {
-        platform: os.platform(),
-        release: os.release(),
-        type: os.type(),
-        cpu: os.cpus()[0].model,
-        arch: os.arch(),
-        totalMem: (os.totalmem() / 1024 / 1024 / 1024).toFixed(2) + ' GB',
-        freeMem: (os.freemem() / 1024 / 1024 / 1024).toFixed(2) + ' GB',
-        hostname: os.hostname(),
-        uptime: (os.uptime() / 3600).toFixed(1) + ' Hours'
-    };
-});
+// ... (get-system-specs is fine)
 
 function executeRemoteCommand(commandString, runId, userId) {
     // Use persistent CWD
@@ -215,19 +226,22 @@ function executeRemoteCommand(commandString, runId, userId) {
     child.stdout.on('data', (data) => {
         const str = data.toString();
         stdoutBuffer += str;
+        // Stream to Web
+        if (socket) socket.emit('agent:terminal_data', { userId, data: str });
         sendTerminalData(str);
     });
 
     child.stderr.on('data', (data) => {
         const str = data.toString();
         stderrBuffer += str;
+        // Stream to Web
+        if (socket) socket.emit('agent:terminal_data', { userId, data: str });
         sendTerminalData(str);
     });
 
     child.on('close', (code) => {
-        // Return full result to AI
+        // Return full result to AI (Final Block)
         const output = stdoutBuffer + stderrBuffer;
-        // Trim for clean display but send full to AI
         emitResult(runId, output, null, userId);
     });
 

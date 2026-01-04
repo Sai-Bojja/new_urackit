@@ -24,24 +24,24 @@ const ChatInput = ({
     };
 
     return (
-        <div className="p-4 sm:p-6 bg-white border-t border-gray-200">
-            <div className="max-w-3xl mx-auto space-y-4">
-                {/* Quick Actions */}
-                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+        <div className="p-3 bg-white/90 border-t border-slate-100 backdrop-blur-md relative z-20">
+            <div className="max-w-4xl mx-auto space-y-2">
+                {/* Quick Actions (Floating above input) */}
+                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide mask-gradient-right">
                     {['My screen is flickering', 'Request for human agent', 'Resolve ticket'].map((action) => (
                         <button
                             key={action}
                             onClick={() => handleQuickAction(action)}
-                            className="flex-shrink-0 px-3 py-1.5 bg-blue-50 text-blue-600 text-xs font-semibold rounded-full hover:bg-blue-100 transition-colors flex items-center gap-1.5"
+                            className="flex-shrink-0 px-2.5 py-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase tracking-wide rounded-lg border border-indigo-100 hover:bg-indigo-100 hover:border-indigo-200 transition-all active:scale-95 flex items-center gap-1.5 shadow-sm"
                         >
-                            <Zap size={12} />
+                            <Zap size={10} className="fill-current" />
                             {action}
                         </button>
                     ))}
                 </div>
 
                 {/* Input Bar */}
-                <form onSubmit={handleSend} className="relative flex items-center gap-2">
+                <form onSubmit={handleSend} className="relative flex items-end gap-2 group">
                     <input
                         type="file"
                         ref={fileInputRef}
@@ -54,39 +54,42 @@ const ChatInput = ({
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploading}
-                        className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors relative"
+                        className="p-3 mb-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all duration-300 relative border border-transparent"
                     >
-                        {uploading ? <Loader2 size={20} className="animate-spin text-blue-500" /> : <Paperclip size={20} />}
+                        {uploading ? <Loader2 size={20} className="animate-spin text-indigo-500" /> : <Paperclip size={20} />}
                     </button>
 
-                    <div className="flex-1 relative">
+                    <div className="flex-1 relative shadow-sm group-focus-within:shadow-md transition-shadow duration-300 rounded-2xl bg-slate-50 border border-slate-200 focus-within:border-indigo-300 focus-within:ring-4 focus-within:ring-indigo-100">
                         <input
                             type="text"
                             value={newMessage}
                             onChange={(e) => setNewMessage(e.target.value)}
                             placeholder="Type your message..."
-                            className="w-full bg-gray-100 border-0 rounded-2xl pl-4 pr-12 py-3.5 focus:bg-white focus:ring-2 focus:ring-blue-500/20 transition-all text-gray-800 placeholder:text-gray-400"
+                            className="w-full bg-transparent border-0 rounded-2xl pl-5 pr-12 py-3 focus:ring-0 text-slate-800 placeholder:text-slate-400 transition-all font-medium text-[13px]"
                             disabled={sending || isClosed}
                         />
                         <button
                             type="button"
                             onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-yellow-500 transition-colors"
+                            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-500 transition-colors hover:scale-110 active:scale-90 transform duration-200"
                         >
-                            <Smile size={20} />
+                            <Smile size={20} strokeWidth={2} />
                         </button>
 
                         {/* Emoji Picker Popover */}
                         {showEmojiPicker && (
-                            <div className="absolute bottom-full right-0 mb-4 z-50 shadow-2xl rounded-2xl border border-gray-100">
+                            <div className="absolute bottom-full right-0 mb-4 z-50 shadow-2xl shadow-indigo-900/10 rounded-2xl border border-slate-100 overflow-hidden animation-slide-up">
                                 <div className="fixed inset-0 z-40" onClick={() => setShowEmojiPicker(false)}></div>
                                 <div className="relative z-50">
                                     <EmojiPicker
                                         onEmojiClick={onEmojiClick}
-                                        width={300}
+                                        width={320}
                                         height={400}
                                         lazyLoadEmojis={true}
                                         previewConfig={{ showPreview: false }}
+                                        theme="light"
+                                        skinTonesDisabled
+                                        searchDisabled={false}
                                     />
                                 </div>
                             </div>
@@ -96,12 +99,12 @@ const ChatInput = ({
                     <button
                         type="submit"
                         disabled={sending || !newMessage.trim() || isClosed}
-                        className={`p-3.5 rounded-xl transition-all duration-200 flex items-center justify-center shadow-lg shadow-blue-500/20 ${sending || !newMessage.trim() || isClosed
-                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                            : 'bg-blue-600 text-white hover:bg-blue-700 hover:scale-105 active:scale-95'
+                        className={`p-3 mb-0 rounded-2xl transition-all duration-300 flex items-center justify-center shadow-lg ${sending || !newMessage.trim() || isClosed
+                            ? 'bg-slate-100 text-slate-400 cursor-not-allowed shadow-none'
+                            : 'bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-indigo-500/20 hover:scale-105 active:scale-95'
                             }`}
                     >
-                        <Send size={20} />
+                        {sending ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} strokeWidth={2.5} />}
                     </button>
                 </form>
             </div>

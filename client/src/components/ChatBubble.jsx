@@ -1,7 +1,48 @@
-import { Bot, User, AlertCircle, FileText } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Bot, User, AlertCircle, FileText, ChevronDown, ChevronRight } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { useState } from 'react';
+
+const CollapsibleCodeBlock = ({ children, isUser }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const content = String(children).replace(/\n$/, '');
+    const lineCount = content.split('\n').length;
+
+    // If it's short, just show it inline-ish (or always collapsed? Let's say short is always visible if < 3 lines?)
+    // Actually request was "collapsible by default". 
+
+    return (
+        <div className={`my-3 overflow-hidden rounded-lg border ${isUser ? 'bg-indigo-700/50 border-indigo-400/30' : 'bg-slate-50 border-slate-200'}`}>
+            <div
+                onClick={() => setIsExpanded(!isExpanded)}
+                className={`flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-black/5 transition-colors ${isExpanded ? 'border-b border-inherit' : ''}`}
+            >
+                <span className={`text-[10px] font-mono flex items-center gap-2 uppercase tracking-wider font-bold ${isUser ? 'text-indigo-200' : 'text-slate-500'}`}>
+                    <FileText size={12} />
+                    {isExpanded ? 'Output' : `Output (${lineCount} lines)`}
+                </span>
+                {isExpanded ? <ChevronDown size={14} className="opacity-50" /> : <ChevronRight size={14} className="opacity-50" />}
+            </div>
+
+            <AnimatePresence initial={false}>
+                {isExpanded && (
+                    <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: "auto" }}
+                        exit={{ height: 0 }}
+                        transition={{ duration: 0.2 }}
+                    >
+                        <code className={`block p-3 overflow-x-auto font-mono text-[11px] leading-relaxed whitespace-pre scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent ${isUser ? 'text-indigo-100 bg-indigo-900/20' : 'text-slate-600 bg-white'
+                            }`}>
+                            {content}
+                        </code>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
 
 const ChatBubble = ({ message, isUser }) => {
 
@@ -13,16 +54,15 @@ const ChatBubble = ({ message, isUser }) => {
                 animate={{ opacity: 1, y: 0 }}
                 className="flex justify-center my-6"
             >
-                <div className="bg-yellow-50 text-yellow-700 text-xs font-bold px-4 py-1.5 rounded-full flex items-center border border-yellow-200 shadow-sm">
-                    <AlertCircle size={14} className="mr-2 flex-shrink-0 mt-0.5" />
+                <div className="bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold px-4 py-1.5 rounded-full flex items-center shadow-sm">
+                    <AlertCircle size={14} className="mr-2 flex-shrink-0 mt-0.5 text-amber-600" />
                     <div className="text-xs">
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{
                                 p: ({ node, ...props }) => <p className="mb-0" {...props} />,
-                                strong: ({ node, ...props }) => <strong className="font-bold text-yellow-800" {...props} />,
-                                a: ({ node, ...props }) => <a className="underline hover:decoration-2" {...props} />,
-                                code: ({ node, ...props }) => <code className="bg-yellow-100 px-1 rounded font-mono" {...props} />
+                                strong: ({ node, ...props }) => <strong className="font-bold text-amber-950" {...props} />,
+                                code: ({ node, ...props }) => <code className="bg-amber-100 px-1 rounded font-mono text-amber-800" {...props} />
                             }}
                         >
                             {message.content}
@@ -36,69 +76,68 @@ const ChatBubble = ({ message, isUser }) => {
     // 2. Handle Normal Chat Messages
     return (
         <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.98, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className={`flex w-full mb-6 ${isUser ? 'justify-end' : 'justify-start'}`}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className={`flex w-full ${isUser ? 'justify-end' : 'justify-start'}`}
         >
             {/* Avatar for AI */}
             {!isUser && (
-                <div className="flex-shrink-0 mr-3 flex flex-col justify-end">
-                    <div className="bg-gradient-to-br from-gray-700 to-gray-900 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md border border-gray-600">
-                        <Bot size={16} />
+                <div className="flex-shrink-0 mr-4 mt-1">
+                    <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center text-indigo-600 shadow-sm border border-slate-100">
+                        <Bot size={16} strokeWidth={2.5} />
                     </div>
                 </div>
             )}
 
-            <div className={`max-w-[75%] group relative shadow-sm ${isUser
-                ? 'bg-blue-600 text-white rounded-2xl rounded-tr-sm' // User Styling (iMessage Blue)
-                : 'bg-white border border-gray-100 text-gray-800 rounded-2xl rounded-tl-sm' // AI Styling (Clean White)
+            <div className={`max-w-[85%] group relative transition-all duration-200 ${isUser
+                ? 'shadow-sm shadow-indigo-500/20'
+                : 'shadow-sm'
                 }`}>
 
-                <div className="px-5 py-3.5">
-                    {/* AI Label (Optional, maybe simpler without it for "clean" look, let's keep it subtle) */}
+                <div className={`px-6 py-5 ${isUser
+                    ? 'bg-indigo-600 text-white rounded-2xl rounded-tr-sm'
+                    : 'bg-white border border-slate-100 text-slate-700 rounded-2xl rounded-tl-sm'
+                    }`}>
+
+                    {/* AI Label */}
                     {!isUser && (
-                        <div className="text-[10px] font-bold text-gray-400 mb-1 uppercase tracking-wider flex items-center">
-                            AI Assistant
+                        <div className="text-[10px] uppercase font-bold text-slate-400 mb-3 tracking-widest flex items-center gap-2 select-none">
+                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" /> AI Assistant
                         </div>
                     )}
 
                     {/* Message Content */}
                     {message.message_type === 'image' || message.content.startsWith('![Image]') ? (
-                        <div className="mb-1 -mx-2 -mt-2">
+                        <div className="mb-0 -mx-1 -mt-1">
                             <img
                                 src={message.content.match(/\((.*?)\)/)?.[1] || message.content}
                                 alt="Attachment"
-                                className="rounded-xl w-full max-h-64 object-cover cursor-pointer hover:opacity-95 transition-opacity border border-gray-100"
+                                className="rounded-xl w-full max-h-72 object-cover cursor-pointer hover:shadow-md transition-shadow border border-slate-200"
                                 onClick={() => window.open(message.content.match(/\((.*?)\)/)?.[1] || message.content, '_blank')}
                             />
                         </div>
                     ) : (
-                        <div className={`text-sm leading-relaxed ${isUser ? 'text-white' : 'text-gray-800'}`}>
+                        <div className={`text-[13px] leading-relaxed ${isUser ? 'text-indigo-50' : 'text-slate-600'} font-medium tracking-wide`}>
                             <ReactMarkdown
                                 remarkPlugins={[remarkGfm]}
                                 components={{
-                                    p: ({ node, ...props }) => <p className="mb-2 last:mb-0" {...props} />,
-                                    ul: ({ node, ...props }) => <ul className="list-disc pl-4 mb-2 space-y-1" {...props} />,
-                                    ol: ({ node, ...props }) => <ol className="list-decimal pl-4 mb-2 space-y-1" {...props} />,
-                                    li: ({ node, ...props }) => <li className="" {...props} />,
-                                    a: ({ node, ...props }) => <a className="underline hover:opacity-80 transition-opacity" target="_blank" rel="noopener noreferrer" {...props} />,
-                                    strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,
+                                    p: ({ node, ...props }) => <p className="mb-3 last:mb-0" {...props} />,
+                                    ul: ({ node, ...props }) => <ul className="list-disc pl-5 mb-3 space-y-1 marker:text-slate-400" {...props} />,
+                                    ol: ({ node, ...props }) => <ol className="list-decimal pl-5 mb-3 space-y-1 marker:text-slate-400" {...props} />,
+                                    a: ({ node, ...props }) => <a className={`underline hover:decoration-2 underline-offset-2 ${isUser ? 'decoration-indigo-300 text-white' : 'decoration-indigo-300 text-indigo-600'}`} target="_blank" rel="noopener noreferrer" {...props} />,
+                                    strong: ({ node, ...props }) => <strong className={`font-bold ${isUser ? 'text-white' : 'text-slate-900'}`} {...props} />,
                                     code: ({ node, inline, className, children, ...props }) => {
-                                        return inline ? (
-                                            <code className={`px-1.5 py-0.5 rounded font-mono text-xs ${isUser ? 'bg-white/20' : 'bg-gray-100 text-red-500'}`} {...props}>
-                                                {children}
-                                            </code>
-                                        ) : (
-                                            <div className="my-3 overflow-hidden rounded-lg border border-gray-100 shadow-sm">
-                                                <div className="bg-gray-50 px-3 py-1 text-xs text-gray-500 border-b border-gray-100 font-mono">Output</div>
-                                                <code className="block bg-white p-3 overflow-x-auto font-mono text-xs text-gray-800 whitespace-pre">
+                                        if (inline) {
+                                            return (
+                                                <code className={`px-1.5 py-0.5 rounded font-mono text-xs border ${isUser ? 'bg-indigo-800/30 border-indigo-400/30 text-indigo-100' : 'bg-slate-50 text-slate-700 border-slate-200'}`} {...props}>
                                                     {children}
                                                 </code>
-                                            </div>
-                                        );
+                                            );
+                                        }
+                                        return <CollapsibleCodeBlock isUser={isUser}>{children}</CollapsibleCodeBlock>;
                                     },
-                                    blockquote: ({ node, ...props }) => <blockquote className={`border-l-4 pl-3 italic my-2 ${isUser ? 'border-white/40' : 'border-blue-200 text-gray-500'}`} {...props} />,
+                                    blockquote: ({ node, ...props }) => <blockquote className={`border-l-4 pl-4 italic my-3 ${isUser ? 'border-white/30 text-indigo-100' : 'border-indigo-500/30 text-slate-500'}`} {...props} />,
                                 }}
                             >
                                 {message.content}
@@ -107,17 +146,17 @@ const ChatBubble = ({ message, isUser }) => {
                     )}
                 </div>
 
-                {/* Timestamp (Visible on Hover) */}
-                <div className={`absolute -bottom-5 text-[10px] text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity ${isUser ? 'right-0' : 'left-0'}`}>
+                {/* Timestamp */}
+                <div className={`absolute -bottom-5 text-[10px] font-medium text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity ${isUser ? 'right-0' : 'left-0'}`}>
                     {new Date(message.message_time || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
             </div>
 
             {/* Avatar for User */}
             {isUser && (
-                <div className="flex-shrink-0 ml-3 flex flex-col justify-end">
-                    <div className="bg-gradient-to-br from-blue-400 to-blue-600 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md border border-blue-400">
-                        <User size={16} />
+                <div className="flex-shrink-0 ml-4 mt-1">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 shadow-sm ring-1 ring-indigo-100">
+                        <User size={16} strokeWidth={2.5} />
                     </div>
                 </div>
             )}
